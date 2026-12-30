@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inventering">
+<title>Inventering</title>
+<style>
+  * { box-sizing: border-box; touch-action: manipulation; }
+  body { font-family: -apple-system, sans-serif; margin: 0; background: #f2f2f7;
+         padding: calc(env(safe-area-inset-top) + 16px) 16px 220px; }
+  input, button { font-size: 17px; border: 0; border-radius: 10px; padding: 12px; }
+  button { background: #007aff; color: #fff; }
+  form { display: flex; gap: 8px; }
+  form input { flex: 1; min-width: 0; }
+  ul { list-style: none; padding: 0; }
+  li { display: flex; justify-content: space-between; background: #fff; padding: 16px;
+       margin-bottom: 8px; border-radius: 12px; border: 2px solid transparent; }
+  li.vald { border-color: #007aff; background: #e5f1ff; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; text-align: center;
+           padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px);
+           box-shadow: 0 -2px 10px #0002; }
+  .rad { display: flex; gap: 8px; margin-top: 8px; }
+  .rad button { flex: 1; }
+  .stor { font-size: 34px; }
+  .grå { background: #e5e5ea; color: #000; }
+  .röd { background: #ff3b30; }
+</style>
+</head>
+<body>
+  <h1>Inventering</h1>
+  <form id="form">
+    <input id="namn" placeholder="Ny produkt" autocomplete="off">
+    <button>Lägg till</button>
+  </form>
+  <ul id="lista"></ul>
+
+  <div class="rad">
+    <button class="grå" id="export">Exportera JSON</button>
+    <button class="grå" id="import">Importera JSON</button>
+  </div>
+  <input type="file" id="fil" accept=".json,application/json" hidden>
+
+  <div id="panel" hidden>
+    <strong id="vald"></strong>
+    <div class="rad">
+      <button class="stor" id="minus">−</button>
+      <button class="stor" id="plus">+</button>
+    </div>
+    <div class="rad">
+      <button class="grå" id="antal">Ange antal</button>
+      <button class="röd" id="radera">Ta bort</button>
+    </div>
+  </div>
+
+<script>
+const $ = id => document.getElementById(id);
+let produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
+let valdId = null;
+const vald = () => produkter.find(p => p.id === valdId);
+
+function uppdatera() {
+  localStorage.setItem('inventering', JSON.stringify(produkter));
+  $('lista').replaceChildren(...produkter.map(p => {
+    const li = document.createElement('li');
+    const namn = document.createElement('span');
+    const antal = document.createElement('strong');
+    namn.textContent = p.namn;
+    antal.textContent = p.antal;
+    li.append(namn, antal);
+    if (p.id === valdId) li.className = 'vald';
+    li.onclick = () => { valdId = p.id; uppdatera(); };
+    return li;
+  }));
+  const p = vald();
+  $('panel').hidden = !p;
+  if (p) $('vald').textContent = `${p.namn}: ${p.antal} st`;
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const namn = $('namn').value.trim();
+  if (!namn) return;
+  const p = { id: Date.now(), namn, antal: 0 };
+  produkter.push(p);
+  valdId = p.id;
+  $('namn').value = '';
+  $('namn').blur();
+  uppdatera();
+};
+
+$('plus').onclick = () => { vald().antal++; uppdatera(); };
+$('minus').onclick = () => { vald().antal = Math.max(0, vald().antal - 1); uppdatera(); };
+
+$('antal').onclick = () => {
+  const svar = prompt('Nytt antal:', vald().antal);
+  const n = Number(svar);
+  if (svar?.trim() && Number.isInteger(n) && n >= 0) { vald().antal = n; uppdatera(); }
+};
+
+$('radera').onclick = () => {
+  if (!confirm(`Ta bort ${vald().namn}?`)) return;
+  produkter = produkter.filter(p => p.id !== valdId);
+  uppdatera();
+};
+
+$('export').onclick = async () => {
+  const fil = new File([JSON.stringify(produkter, null, 2)], 'inventering.json',
+                       { type: 'application/json' });
+  if (navigator.canShare?.({ files: [fil] })) {
+    await navigator.share({ files: [fil] }).catch(() => {});
+  } else {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(fil);
+    a.download = fil.name;
+    a.click();
+  }
+};
+
+$('import').onclick = () => $('fil').click();
+$('fil').onchange = async e => {
+  try {
+    const data = JSON.parse(await e.target.files[0].text());
+    const ok = Array.isArray(data) &&
+      data.every(p => p.id && typeof p.namn === 'string' && Number.isInteger(p.antal));
+    if (!ok) throw new Error();
+    if (confirm('Ersätta nuvarande lista?')) { produkter = data; valdId = null; uppdatera(); }
+  } catch { alert('Filen gick inte att läsa.'); }
+  e.target.value = '';
+};
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+uppdatera();
+</script>
+</body>
+</html>
