@@ -37,7 +37,6 @@
           padding: 6px 12px; border-radius: 9px; }
   .mini.röd { background: #ff3b30; color: #fff; }
 
-  /* Inloggning */
   #login { position: fixed; inset: 0; background: #f2f2f7; display: flex;
            align-items: center; justify-content: center; padding: 20px;
            padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
@@ -179,6 +178,8 @@
   </div>
 
 <script>
+console.log('version 2');
+
 const $ = id => document.getElementById(id);
 
 // Kategorin visas olika i listan och i rutan
@@ -209,9 +210,7 @@ let skapaKonto = false;
 const vald = () => produkter.find(p => p.id === valdId);
 const idag = () => new Date().toLocaleDateString('sv-SE');
 
-/* ---------- Konto och inloggning ----------
-   Kontot ligger i telefonen. När mini-PCn finns byts kontrollen i
-   kontrolleraKonto() mot en förfrågan till servern. Allt annat är orört. */
+/* ---------- Konto och inloggning ---------- */
 
 function konto() {
   try { return JSON.parse(localStorage.getItem('inventering_konto') || 'null'); }
@@ -234,7 +233,6 @@ function bytLoginLäge(skapa) {
   $('logFel').hidden = true;
 }
 
-// Ögat visar eller döljer lösenordet
 $('visaLösen').onclick = () => {
   const dold = $('logLösen').type === 'password';
   $('logLösen').type = dold ? 'text' : 'password';
@@ -246,6 +244,7 @@ $('loggaInForm').onsubmit = e => {
   e.preventDefault();
   const mejl = $('logMejl').value.trim().toLowerCase();
   const lösen = $('logLösen').value;
+  console.log('logga in', mejl, 'skapaKonto =', skapaKonto);
   if (!mejl || !lösen) {
     $('logFel').textContent = 'Fyll i både e-post och lösenord.';
     $('logFel').hidden = false;
@@ -279,6 +278,9 @@ function komIhågHantera(mejl, lösen) {
 }
 
 function startaAppen() {
+  console.log('startaAppen, arkInläst =', localStorage.getItem('arkInläst'),
+              'sparade produkter =',
+              (JSON.parse(localStorage.getItem('inventering') || '[]')).length);
   $('login').hidden = true;
   $('appen').hidden = false;
   $('menyMejl').textContent = localStorage.getItem('inventering_mejl') || '';
@@ -301,7 +303,6 @@ $('loggaUt').onclick = () => {
 
 /* ---------- Data ---------- */
 
-// Texten i rutan mitt på skärmen
 function radText(p) {
   const kat = p.kat || 'Övrigt';
   const namn = p.rubrik || p.namn;
@@ -310,7 +311,11 @@ function radText(p) {
 
 // Bygger hela listan en gång, alla antal 0
 function fyllLista() {
-  if (localStorage.getItem('arkInläst')) return;
+  if (localStorage.getItem('arkInläst')) {
+    produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
+    console.log('listan lästes från telefonen:', produkter.length, 'produkter');
+    return;
+  }
   let id = 1;
   for (const [kat, rader] of Object.entries(start)) {
     for (const namn of rader.split('|')) {
@@ -320,6 +325,7 @@ function fyllLista() {
   }
   localStorage.setItem('arkInläst', 'ja');
   spara();
+  console.log('listan skapades:', produkter.length, 'produkter');
 }
 
 function spara() {
@@ -335,7 +341,6 @@ function fyllKategorier(valj) {
   if (valj && allaKategorier().includes(valj)) $('kat').value = valj;
 }
 
-// Bygger kategorilistan. läget 'red' ger − och +
 function byggGrupper() {
   const grupper = {};
   for (const p of produkter) (grupper[p.kat || 'Övrigt'] ||= []).push(p);
@@ -421,7 +426,6 @@ function sättAntal(n) {
   uppdatera();
 }
 
-// Stänger rutan och skrollar till kategorin du redigerade
 function stängOchSkrolla() {
   const p = vald();
   valdId = null;
@@ -519,6 +523,7 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 (function start() {
   const k = konto();
   const minne = JSON.parse(localStorage.getItem('inventering_minne') || 'null');
+  console.log('start: konto =', !!k, 'minne =', !!minne);
   if (!k) {
     bytLoginLäge(true);
     return;
