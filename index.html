@@ -141,8 +141,11 @@ const $ = id => document.getElementById(id);
 const visningsnamn = kat =>
   kat === 'CAT 6' ? 'Nätverkskabel' : kat;
 
-// Produkter vars rubrik ska stå kvar även i redigeringsrutan
+// Produkter som har sin egen rubrik i stället för kategorins namn
 const egenRubrik = ['Nätverkskontakter', 'Brytskydd', 'Sköldade Kontakter'];
+
+// Kategorier vars produkter inte ska ha kategorinamnet framför sig
+const utanKategori = ['Ström', ...egenRubrik];
 
 // Från Excelarket: "namn:antal"
 const start = {
@@ -159,6 +162,13 @@ let valdId = null;
 let redKat = null;
 const vald = () => produkter.find(p => p.id === valdId);
 const idag = () => new Date().toLocaleDateString('sv-SE');
+
+// Texten i rutan mitt på skärmen
+function radText(p) {
+  const kat = p.kat || 'Övrigt';
+  const namn = p.rubrik || p.namn;
+  return utanKategori.includes(kat) || p.rubrik ? namn : `${visningsnamn(kat)} - ${namn}`;
+}
 
 // Läser in arket en gång, utan att ta bort det du redan har
 if (!localStorage.getItem('arkInläst')) {
@@ -190,7 +200,7 @@ function uppdatera() {
   const grupper = {};
   for (const p of produkter) {
     const kat = p.kat || 'Övrigt';
-    const text = `${visningsnamn(kat)} ${kat} ${p.namn}`.toLowerCase();
+    const text = `${visningsnamn(kat)} ${kat} ${p.rubrik} ${p.namn}`.toLowerCase();
     if (ord.every(o => text.includes(o))) (grupper[kat] ||= []).push(p);
   }
 
@@ -212,7 +222,7 @@ function uppdatera() {
       const namn = document.createElement('span');
       const datum = document.createElement('small');
       const antal = document.createElement('strong');
-      namn.textContent = p.rubrik ? `${p.rubrik} - ${p.namn}` : `${visningsnamn(kat)} - ${p.namn}`;
+      namn.textContent = p.namn;
       datum.textContent = p.ändrad ? `Ändrad ${p.ändrad}` : '';
       namn.append(datum);
       antal.textContent = `${p.antal} st`;
@@ -228,7 +238,7 @@ function uppdatera() {
   $('panel').hidden = !p;
   document.body.style.overflow = p || !$('redigera').hidden ? 'hidden' : '';
   if (p) {
-    $('vald').textContent = p.rubrik ? `${p.rubrik} - ${p.namn}` : `${visningsnamn(p.kat || 'Övrigt')} - ${p.namn}`;
+    $('vald').textContent = radText(p);
     $('siffra').textContent = p.antal;
   }
 }
@@ -259,7 +269,6 @@ function visaRedLista() {
       const namn = input.value.trim();
       if (!namn) { input.value = p.namn; return; }
       p.namn = namn;
-      $('redKat').textContent = visningsnamn(redKat);
       p.ändrad = idag();
       spara();
       uppdatera();
@@ -291,9 +300,8 @@ function stängOchSkrolla() {
   const kat = visningsnamn(p.kat || 'Övrigt');
   const rubrik = [...document.querySelectorAll('h2')].find(h => h.textContent === kat);
   if (!rubrik) return;
-  const text = p.rubrik ? `${p.rubrik} - ${p.namn}` : `${kat} - ${p.namn}`;
   const li = [...rubrik.nextElementSibling.children].find(r =>
-    r.firstChild.firstChild.textContent === text);
+    r.firstChild.firstChild.textContent === p.namn);
   (li || rubrik).classList.add('markerad');
   (li || rubrik).scrollIntoView({ block: 'center' });
   setTimeout(() => (li || rubrik).classList.remove('markerad'), 2000);
