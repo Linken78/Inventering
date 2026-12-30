@@ -59,6 +59,7 @@
           border-radius: 18px; text-align: center; box-shadow: 0 10px 30px #0004;
           max-height: 80vh; overflow-y: auto; }
   .ruta input, .ruta select { background: #f2f2f7; margin-top: 12px; }
+  #valdKat { display: block; color: #6c6c70; font-size: 14px; }
   #vald { display: block; font-size: 20px; }
   #siffra { font-size: 64px; font-weight: 700; margin: 16px 0; }
   .rad { display: flex; gap: 8px; margin-top: 12px; }
@@ -107,6 +108,7 @@
 
   <div class="modal" id="panel" hidden>
     <div class="ruta">
+      <span id="valdKat"></span>
       <strong id="vald"></strong>
       <div id="siffra"></div>
       <div class="rad">
@@ -135,6 +137,13 @@
 <script>
 const $ = id => document.getElementById(id);
 
+// Kategorin visas olika i listan och i redigeringsrutan
+const visningsnamn = kat =>
+  kat === 'CAT 6' ? 'Nätverkskabel' : kat;
+
+// Produkter vars rubrik ska stå kvar även i redigeringsrutan
+const egenRubrik = ['Nätverkskontakter', 'Brytskydd', 'Sköldade Kontakter'];
+
 // Från Excelarket: "namn:antal"
 const start = {
   'Japan 8': '2m:2|3m:2|3m vnkl:2|5m:2',
@@ -157,7 +166,8 @@ if (!localStorage.getItem('arkInläst')) {
   for (const [kat, rader] of Object.entries(start)) {
     for (const rad of rader.split('|')) {
       const [namn, antal] = rad.split(':');
-      produkter.push({ id: id++, kat, namn, antal: Number(antal),
+      produkter.push({ id: id++, kat, rubrik: egenRubrik.includes(namn) ? namn : '',
+                       namn, antal: Number(antal),
                        ändrad: Number(antal) ? '2026-12-30' : '' });
     }
   }
@@ -170,7 +180,7 @@ function spara() {
 
 function fyllKategorier() {
   const namn = new Set([...Object.keys(start), ...produkter.map(p => p.kat || 'Övrigt')]);
-  $('kat').replaceChildren(...[...namn].map(k => new Option(k, k)),
+  $('kat').replaceChildren(...[...namn].map(k => new Option(visningsnamn(k), k)),
                            new Option('+ Ny kategori…', 'ny'));
 }
 
@@ -180,7 +190,7 @@ function uppdatera() {
   const grupper = {};
   for (const p of produkter) {
     const kat = p.kat || 'Övrigt';
-    const text = `${kat} ${p.namn}`.toLowerCase();
+    const text = `${visningsnamn(kat)} ${kat} ${p.namn}`.toLowerCase();
     if (ord.every(o => text.includes(o))) (grupper[kat] ||= []).push(p);
   }
 
@@ -188,11 +198,11 @@ function uppdatera() {
     const katrad = document.createElement('div');
     katrad.className = 'katrad';
     const rubrik = document.createElement('h2');
-    rubrik.textContent = kat;
+    rubrik.textContent = visningsnamn(kat);
     const penna = document.createElement('button');
     penna.className = 'penna';
     penna.textContent = '✎';
-    penna.setAttribute('aria-label', `Redigera ${kat}`);
+    penna.setAttribute('aria-label', `Redigera ${visningsnamn(kat)}`);
     penna.onclick = () => öppnaRedigera(kat);
     katrad.append(rubrik, penna);
 
@@ -202,7 +212,7 @@ function uppdatera() {
       const namn = document.createElement('span');
       const datum = document.createElement('small');
       const antal = document.createElement('strong');
-      namn.textContent = p.namn;
+      namn.textContent = p.rubrik ? `${p.rubrik} – ${p.namn}` : p.namn;
       datum.textContent = p.ändrad ? `Ändrad ${p.ändrad}` : '';
       namn.append(datum);
       antal.textContent = `${p.antal} st`;
@@ -218,6 +228,7 @@ function uppdatera() {
   $('panel').hidden = !p;
   document.body.style.overflow = p || !$('redigera').hidden ? 'hidden' : '';
   if (p) {
+    $('valdKat').textContent = visningsnamn(p.kat || 'Övrigt');
     $('vald').textContent = p.namn;
     $('siffra').textContent = p.antal;
   }
@@ -232,7 +243,7 @@ function sättAntal(n) {
 // Redigera produkterna i en kategori
 function öppnaRedigera(kat) {
   redKat = kat;
-  $('redKat').textContent = kat;
+  $('redKat').textContent = visningsnamn(kat);
   $('nyProdukt').value = '';
   visaRedLista();
   $('redigera').hidden = false;
@@ -249,6 +260,7 @@ function visaRedLista() {
       const namn = input.value.trim();
       if (!namn) { input.value = p.namn; return; }
       p.namn = namn;
+      $('redKat').textContent = visningsnamn(redKat);
       p.ändrad = idag();
       spara();
       uppdatera();
@@ -277,11 +289,12 @@ function stängOchSkrolla() {
   $('sök').value = '';
   uppdatera();
   if (!p) return;
-  const kat = p.kat || 'Övrigt';
+  const kat = visningsnamn(p.kat || 'Övrigt');
   const rubrik = [...document.querySelectorAll('h2')].find(h => h.textContent === kat);
   if (!rubrik) return;
+  const text = p.rubrik ? `${p.rubrik} – ${p.namn}` : p.namn;
   const li = [...rubrik.nextElementSibling.children].find(r =>
-    r.firstChild.firstChild.textContent === p.namn);
+    r.firstChild.firstChild.textContent === text);
   (li || rubrik).classList.add('markerad');
   (li || rubrik).scrollIntoView({ block: 'center' });
   setTimeout(() => (li || rubrik).classList.remove('markerad'), 2000);
@@ -299,7 +312,7 @@ $('avbryt').onclick = () => { $('ny').hidden = true; };
 $('kat').onchange = () => {
   if ($('kat').value !== 'ny') return;
   const k = prompt('Namn på ny kategori:')?.trim();
-  if (k) $('kat').add(new Option(k, k), 0);
+  if (k) $('kat').add(new Option(visningsnamn(k), k), 0);
   $('kat').value = k || $('kat').options[0].value;
 };
 
@@ -307,7 +320,7 @@ $('form').onsubmit = e => {
   e.preventDefault();
   const namn = $('namn').value.trim();
   if (!namn) return;
-  const p = { id: Date.now(), kat: $('kat').value, namn, antal: 0, ändrad: idag() };
+  const p = { id: Date.now(), kat: $('kat').value, rubrik: '', namn, antal: 0, ändrad: idag() };
   produkter.push(p);
   valdId = p.id;
   $('namn').blur();
@@ -329,7 +342,7 @@ $('antal').onclick = () => {
 $('läggTill').onclick = () => {
   const namn = $('nyProdukt').value.trim();
   if (!namn) return;
-  produkter.push({ id: Date.now(), kat: redKat, namn, antal: 0, ändrad: idag() });
+  produkter.push({ id: Date.now(), kat: redKat, rubrik: '', namn, antal: 0, ändrad: idag() });
   $('nyProdukt').value = '';
   spara();
   visaRedLista();
