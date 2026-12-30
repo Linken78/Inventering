@@ -9,15 +9,17 @@
 <style>
   * { box-sizing: border-box; touch-action: manipulation; }
   body { font-family: -apple-system, sans-serif; margin: 0; background: #f2f2f7;
-         padding: calc(env(safe-area-inset-top) + 16px) 16px 220px; }
-  input, button { font-size: 17px; border: 0; border-radius: 10px; padding: 12px; }
+         padding: calc(env(safe-area-inset-top) + 16px) 16px 240px; }
+  input, select, button { font-size: 17px; border: 0; border-radius: 10px; padding: 12px; }
+  input, select { background: #fff; color: #000; min-width: 0; }
   button { background: #007aff; color: #fff; }
-  form { display: flex; gap: 8px; }
-  form input { flex: 1; min-width: 0; }
-  ul { list-style: none; padding: 0; }
-  li { display: flex; justify-content: space-between; background: #fff; padding: 16px;
-       margin-bottom: 8px; border-radius: 12px; border: 2px solid transparent; }
+  form { display: grid; gap: 8px; }
+  h2 { font-size: 20px; margin: 24px 0 8px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { display: flex; justify-content: space-between; gap: 12px; background: #fff;
+       padding: 12px 16px; margin-bottom: 6px; border-radius: 12px; border: 2px solid transparent; }
   li.vald { border-color: #007aff; background: #e5f1ff; }
+  small { display: block; color: #6c6c70; font-size: 12px; }
   #panel { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; text-align: center;
            padding: 12px 16px calc(env(safe-area-inset-bottom) + 12px);
            box-shadow: 0 -2px 10px #0002; }
@@ -31,10 +33,11 @@
 <body>
   <h1>Inventering</h1>
   <form id="form">
+    <select id="kat"></select>
     <input id="namn" placeholder="Ny produkt" autocomplete="off">
     <button>Lägg till</button>
   </form>
-  <ul id="lista"></ul>
+  <div id="lista"></div>
 
   <div class="rad">
     <button class="grå" id="export">Exportera JSON</button>
@@ -56,47 +59,107 @@
 
 <script>
 const $ = id => document.getElementById(id);
+
+// Från Excelarket: "namn:antal"
+const start = {
+  'Japan 8': '2m:2|3m:2|3m vnkl:2|5m:2',
+  'Apparatkabel': '3m:2|3m vnkl:2|5m:2',
+  'Mussepigg': '3m:3',
+  'CAT 6': '0,5m:2|1m:2|2m:2|3m:2|5m:2|7m:2|10m:2|Nätverkskontakter:0|Brytskydd:0|Sköldade Kontakter:0',
+  'HDMI': '0,9m:2|1,8m:2|3m:2|4,6m:2|7,6m:2|10,7m:2',
+  'Ström': 'Öppningsbar 3-vägs Uttag:3|Stickpropp Vinklad Svart:8|Stickpropp Vinklad Vit:5|3-vägs Grendosa 1,5m:2|3-vägs Grendosa 3m:2|3-vägs Grendosa 5m:2'
+};
+
 let produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
 let valdId = null;
 const vald = () => produkter.find(p => p.id === valdId);
+const idag = () => new Date().toLocaleDateString('sv-SE');
+
+// Läser in arket en gång, utan att ta bort det du redan har
+if (!localStorage.getItem('arkInläst')) {
+  let id = 1;
+  for (const [kat, rader] of Object.entries(start)) {
+    for (const rad of rader.split('|')) {
+      const [namn, antal] = rad.split(':');
+      produkter.push({ id: id++, kat, namn, antal: Number(antal),
+                       ändrad: Number(antal) ? '2026-12-30' : '' });
+    }
+  }
+  localStorage.setItem('arkInläst', 'ja');
+}
+
+function fyllKategorier(valj) {
+  const nuvarande = valj || $('kat').value;
+  const namn = new Set([...Object.keys(start), ...produkter.map(p => p.kat || 'Övrigt')]);
+  $('kat').replaceChildren(...[...namn].map(k => new Option(k, k)),
+                           new Option('+ Ny kategori…', 'ny'));
+  if (namn.has(nuvarande)) $('kat').value = nuvarande;
+}
 
 function uppdatera() {
   localStorage.setItem('inventering', JSON.stringify(produkter));
-  $('lista').replaceChildren(...produkter.map(p => {
-    const li = document.createElement('li');
-    const namn = document.createElement('span');
-    const antal = document.createElement('strong');
-    namn.textContent = p.namn;
-    antal.textContent = p.antal;
-    li.append(namn, antal);
-    if (p.id === valdId) li.className = 'vald';
-    li.onclick = () => { valdId = p.id; uppdatera(); };
-    return li;
+  const grupper = {};
+  produkter.forEach(p => (grupper[p.kat || 'Övrigt'] ||= []).push(p));
+
+  $('lista').replaceChildren(...Object.entries(grupper).flatMap(([kat, rader]) => {
+    const rubrik = document.createElement('h2');
+    rubrik.textContent = kat;
+    const ul = document.createElement('ul');
+    ul.append(...rader.map(p => {
+      const li = document.createElement('li');
+      const namn = document.createElement('span');
+      const datum = document.createElement('small');
+      const antal = document.createElement('strong');
+      namn.textContent = p.namn;
+      datum.textContent = p.ändrad ? `Ändrad ${p.ändrad}` : '';
+      namn.append(datum);
+      antal.textContent = `${p.antal} st`;
+      li.append(namn, antal);
+      if (p.id === valdId) li.className = 'vald';
+      li.onclick = () => { valdId = p.id; uppdatera(); };
+      return li;
+    }));
+    return [rubrik, ul];
   }));
+
   const p = vald();
   $('panel').hidden = !p;
-  if (p) $('vald').textContent = `${p.namn}: ${p.antal} st`;
+  if (p) $('vald').textContent = `${p.kat || 'Övrigt'} ${p.namn}: ${p.antal} st`;
 }
+
+function sättAntal(n) {
+  vald().antal = n;
+  vald().ändrad = idag();
+  uppdatera();
+}
+
+$('kat').onchange = () => {
+  if ($('kat').value !== 'ny') return;
+  const k = prompt('Namn på ny kategori:')?.trim();
+  if (k) $('kat').add(new Option(k, k), 0);
+  $('kat').value = k || $('kat').options[0].value;
+};
 
 $('form').onsubmit = e => {
   e.preventDefault();
   const namn = $('namn').value.trim();
   if (!namn) return;
-  const p = { id: Date.now(), namn, antal: 0 };
+  const p = { id: Date.now(), kat: $('kat').value, namn, antal: 0, ändrad: idag() };
   produkter.push(p);
   valdId = p.id;
   $('namn').value = '';
   $('namn').blur();
+  fyllKategorier(p.kat);
   uppdatera();
 };
 
-$('plus').onclick = () => { vald().antal++; uppdatera(); };
-$('minus').onclick = () => { vald().antal = Math.max(0, vald().antal - 1); uppdatera(); };
+$('plus').onclick = () => sättAntal(vald().antal + 1);
+$('minus').onclick = () => { if (vald().antal > 0) sättAntal(vald().antal - 1); };
 
 $('antal').onclick = () => {
   const svar = prompt('Nytt antal:', vald().antal);
   const n = Number(svar);
-  if (svar?.trim() && Number.isInteger(n) && n >= 0) { vald().antal = n; uppdatera(); }
+  if (svar?.trim() && Number.isInteger(n) && n >= 0) sättAntal(n);
 };
 
 $('radera').onclick = () => {
@@ -125,12 +188,15 @@ $('fil').onchange = async e => {
     const ok = Array.isArray(data) &&
       data.every(p => p.id && typeof p.namn === 'string' && Number.isInteger(p.antal));
     if (!ok) throw new Error();
-    if (confirm('Ersätta nuvarande lista?')) { produkter = data; valdId = null; uppdatera(); }
+    if (confirm('Ersätta nuvarande lista?')) {
+      produkter = data; valdId = null; fyllKategorier(); uppdatera();
+    }
   } catch { alert('Filen gick inte att läsa.'); }
   e.target.value = '';
 };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+fyllKategorier();
 uppdatera();
 </script>
 </body>
