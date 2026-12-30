@@ -38,6 +38,23 @@
           padding: 6px 12px; border-radius: 9px; }
   .mini.röd { background: #ff3b30; color: #fff; }
 
+  /* Inloggning */
+  #login { position: fixed; inset: 0; background: #f2f2f7; display: flex;
+           align-items: center; justify-content: center; padding: 20px;
+           padding-bottom: calc(env(safe-area-inset-bottom) + 20px); }
+  #login[hidden] { display: none; }
+  .inlogg { background: #fff; width: 100%; max-width: 360px; padding: 24px;
+            border-radius: 18px; box-shadow: 0 10px 30px #0002; text-align: center; }
+  .inlogg img { height: 40px; margin-bottom: 16px; }
+  .inlogg h3 { margin: 0 0 4px; font-size: 20px; }
+  .inlogg p { color: #6c6c70; font-size: 14px; margin: 0 0 8px; }
+  .inlogg input { background: #f2f2f7; margin-top: 10px; text-align: left; }
+  .minne { display: flex; align-items: center; gap: 8px; margin-top: 14px;
+           font-size: 15px; text-align: left; }
+  .minne input { width: 22px; height: 22px; margin: 0; accent-color: #007aff; }
+  .fel { color: #ff3b30; font-size: 14px; margin-top: 10px; }
+  .fel[hidden] { display: none; }
+
   #meny { position: fixed; inset: 0; background: #0004;
           -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   #meny[hidden] { display: none; }
@@ -51,6 +68,7 @@
                    line-height: 1; padding: 0 6px; }
   .utdrag strong { font-size: 17px; margin-bottom: 6px; }
   .utdrag button { text-align: left; }
+  .utdrag .mejl { color: #6c6c70; font-size: 14px; text-align: left; }
   .grå { background: #e5e5ea; color: #000; }
   .röd { background: #ff3b30; }
   .bred { width: 100%; margin-top: 16px; font-weight: 600; }
@@ -73,36 +91,57 @@
 </style>
 </head>
 <body>
-  <header>
-    <button id="menyKnapp" aria-label="Meny">☰</button>
-    <img src="logic-logo.jpg" alt="Logic">
-    <span style="width:52px"></span>
-  </header>
+  <div id="login">
+    <form class="inlogg" id="loggaInForm">
+      <img src="logic-logo.jpg" alt="Logic">
+      <h3 id="logTitel">Logga in</h3>
+      <p id="logText">Fyll i dina uppgifter för att komma åt inventeringen.</p>
+      <input type="email" id="logMejl" placeholder="E-post" autocomplete="username">
+      <input type="password" id="logLösen" placeholder="Lösenord" autocomplete="current-password">
+      <label class="minne">
+        <input type="checkbox" id="komIhåg">
+        Kom ihåg lösenordet
+      </label>
+      <button class="bred" type="submit" id="logKnapp">Logga in</button>
+      <button class="bred grå" type="button" id="bytLäge">Skapa konto</button>
+      <div class="fel" id="logFel" hidden></div>
+    </form>
+  </div>
 
-  <main id="start">
-    <div class="topp">
-      <h2>Sök</h2>
-      <button id="öppnaNy">+ Ny produkt</button>
-    </div>
-    <input type="search" id="sök" placeholder="Sök" autocomplete="off">
-    <div id="lista"></div>
-  </main>
+  <div id="appen" hidden>
+    <header>
+      <button id="menyKnapp" aria-label="Meny">☰</button>
+      <img src="logic-logo.jpg" alt="Logic">
+      <span style="width:52px"></span>
+    </header>
 
-  <main id="redLäge" hidden>
-    <div class="topp">
-      <h2>Redigera produkter</h2>
-      <button class="grå" id="klarRed">Klar</button>
-    </div>
-    <div id="redLista"></div>
-  </main>
+    <main id="start">
+      <div class="topp">
+        <h2>Sök</h2>
+        <button id="öppnaNy">+ Ny produkt</button>
+      </div>
+      <input type="search" id="sök" placeholder="Sök" autocomplete="off">
+      <div id="lista"></div>
+    </main>
+
+    <main id="redLäge" hidden>
+      <div class="topp">
+        <h2>Redigera produkter</h2>
+        <button class="grå" id="klarRed">Klar</button>
+      </div>
+      <div id="redLista"></div>
+    </main>
+  </div>
 
   <div id="meny" hidden>
     <div class="utdrag" id="utdrag">
       <button class="kryss" id="stängMeny" aria-label="Stäng">✕</button>
       <strong>Meny</strong>
+      <span class="mejl" id="menyMejl"></span>
       <button class="grå" id="redKnapp">Redigera produkter</button>
       <button class="grå" id="export">Exportera JSON</button>
       <button class="grå" id="import">Importera JSON</button>
+      <button class="grå" id="loggaUt">Logga ut</button>
     </div>
   </div>
   <input type="file" id="fil" accept=".json,application/json" hidden>
@@ -156,12 +195,97 @@ const start = {
   'Ström': 'Öppningsbar 3-vägs Uttag:3|Stickpropp Vinklad Svart:8|Stickpropp Vinklad Vit:5|3-vägs Grendosa 1,5m:2|3-vägs Grendosa 3m:2|3-vägs Grendosa 5m:2'
 };
 
-let produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
+let produkter = [];
 let valdId = null;
 let redLäge = false;
 let ändrat = false;
+let skapaKonto = false;
 const vald = () => produkter.find(p => p.id === valdId);
 const idag = () => new Date().toLocaleDateString('sv-SE');
+
+/* ---------- Konto och inloggning ----------
+   Kontot ligger i telefonen. När mini-PCn finns byts kontrollen i
+   kontrolleraKonto() mot en förfrågan till servern. Allt annat är orört. */
+
+function konto() {
+  try { return JSON.parse(localStorage.getItem('inventering_konto') || 'null'); }
+  catch { return null; }
+}
+
+function kontrolleraKonto(mejl, lösen) {
+  const k = konto();
+  return !!k && k.mejl === mejl && k.lösen === lösen;
+}
+
+function bytLoginLäge(skapa) {
+  skapaKonto = skapa;
+  $('logTitel').textContent = skapa ? 'Skapa konto' : 'Logga in';
+  $('logText').textContent = skapa
+    ? 'Välj en e-postadress och ett eget lösenord. Det sparas bara i den här telefonen.'
+    : 'Fyll i dina uppgifter för att komma åt inventeringen.';
+  $('logKnapp').textContent = skapa ? 'Skapa konto' : 'Logga in';
+  $('bytLäge').textContent = skapa ? 'Har du redan ett konto?' : 'Skapa konto';
+  $('logFel').hidden = true;
+}
+
+$('loggaInForm').onsubmit = e => {
+  e.preventDefault();
+  const mejl = $('logMejl').value.trim().toLowerCase();
+  const lösen = $('logLösen').value;
+  if (!mejl || !lösen) {
+    $('logFel').textContent = 'Fyll i både e-post och lösenord.';
+    $('logFel').hidden = false;
+    return;
+  }
+  if (skapaKonto) {
+    localStorage.setItem('inventering_konto', JSON.stringify({ mejl, lösen }));
+    localStorage.setItem('inventering_mejl', mejl);
+    komIhågHantera(mejl, lösen);
+    startaAppen();
+    return;
+  }
+  if (!kontrolleraKonto(mejl, lösen)) {
+    $('logFel').textContent = 'Fel e-post eller lösenord.';
+    $('logFel').hidden = false;
+    return;
+  }
+  localStorage.setItem('inventering_mejl', mejl);
+  komIhågHantera(mejl, lösen);
+  startaAppen();
+};
+
+$('bytLäge').onclick = () => bytLoginLäge(!skapaKonto);
+
+function komIhågHantera(mejl, lösen) {
+  if ($('komIhåg').checked) {
+    localStorage.setItem('inventering_minne', JSON.stringify({ mejl, lösen }));
+  } else {
+    localStorage.removeItem('inventering_minne');
+  }
+}
+
+function startaAppen() {
+  $('login').hidden = true;
+  $('appen').hidden = false;
+  $('menyMejl').textContent = localStorage.getItem('inventering_mejl') || '';
+  fyllLista();
+  uppdatera();
+}
+
+$('loggaUt').onclick = () => {
+  $('meny').hidden = true;
+  valdId = null;
+  redLäge = false;
+  $('appen').hidden = true;
+  $('login').hidden = false;
+  if (!localStorage.getItem('inventering_minne')) {
+    $('logMejl').value = '';
+    $('logLösen').value = '';
+  }
+  bytLoginLäge(false);
+};
+
+/* ---------- Data ---------- */
 
 // Texten i rutan mitt på skärmen
 function radText(p) {
@@ -170,8 +294,8 @@ function radText(p) {
   return utanKategori.includes(kat) || p.rubrik ? namn : `${visningsnamn(kat)} - ${namn}`;
 }
 
-// Läser in arket en gång, utan att ta bort det du redan har
-if (!localStorage.getItem('arkInläst')) {
+function fyllLista() {
+  if (localStorage.getItem('arkInläst')) return;
   let id = 1;
   for (const [kat, rader] of Object.entries(start)) {
     for (const rad of rader.split('|')) {
@@ -182,6 +306,7 @@ if (!localStorage.getItem('arkInläst')) {
     }
   }
   localStorage.setItem('arkInläst', 'ja');
+  spara();
 }
 
 function spara() {
@@ -255,16 +380,11 @@ function byggGrupper() {
 function uppdatera() {
   spara();
 
-  // Redigeringssidan, utan sökning
   const sparatLäge = redLäge;
   redLäge = true;
   $('redLista').replaceChildren(...byggGrupper());
   redLäge = sparatLäge;
 
-  // Startsidan, med sökningen
-  const ord = $('sök').value.toLowerCase().split(/\s+/).filter(Boolean);
-  if (ord.length) $('lista').textContent = '';
-  const alla = byggGrupper();
   $('lista').replaceChildren(...byggGrupper());
 
   $('start').hidden = redLäge;
@@ -372,16 +492,34 @@ $('fil').onchange = async e => {
       data.every(p => p.id && typeof p.namn === 'string' && Number.isInteger(p.antal));
     if (!ok) throw new Error();
     if (confirm('Ersätta nuvarande lista?')) {
-      produkter = data; valdId = null; uppdatera();
+      produkter = data; valdId = null; spara(); uppdatera();
     }
   } catch { alert('Filen gick inte att läsa.'); }
   e.target.value = '';
   $('meny').hidden = true;
 };
 
+/* ---------- Start ---------- */
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
-uppdatera();
+
+(function start() {
+  const k = konto();
+  const minne = JSON.parse(localStorage.getItem('inventering_minne') || 'null');
+  if (!k) {
+    bytLoginLäge(true);
+    return;
+  }
+  if (minne) {
+    $('logMejl').value = minne.mejl;
+    $('logLösen').value = minne.lösen;
+    $('komIhåg').checked = true;
+    localStorage.setItem('inventering_mejl', minne.mejl);
+    startaAppen();
+    return;
+  }
+  bytLoginLäge(false);
+})();
 </script>
 </body>
 </html>
-
