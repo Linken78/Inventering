@@ -55,11 +55,12 @@
            justify-content: center; padding: 20px; background: #0004;
            -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .modal[hidden] { display: none; }
-  .ruta { background: #fff; width: 100%; max-width: 360px; padding: 20px;
-          border-radius: 18px; text-align: center; box-shadow: 0 10px 30px #0004;
-          max-height: 80vh; overflow-y: auto; }
+  .ruta { position: relative; background: #fff; width: 100%; max-width: 360px;
+          padding: 20px; border-radius: 18px; text-align: center;
+          box-shadow: 0 10px 30px #0004; max-height: 80vh; overflow-y: auto; }
+  .ruta .kryss { position: absolute; top: 10px; right: 10px; background: none;
+                 color: #000; font-size: 26px; line-height: 1; padding: 0 6px; }
   .ruta input, .ruta select { background: #f2f2f7; margin-top: 12px; }
-  #valdKat { display: block; color: #6c6c70; font-size: 14px; }
   #vald { display: block; font-size: 20px; }
   #siffra { font-size: 64px; font-weight: 700; margin: 16px 0; }
   .rad { display: flex; gap: 8px; margin-top: 12px; }
@@ -98,17 +99,17 @@
 
   <div class="modal" id="ny" hidden>
     <form class="ruta" id="form">
+      <button type="button" class="kryss" id="avbryt" aria-label="Stäng">✕</button>
       <strong>Ny produkt</strong>
       <select id="kat"></select>
       <input id="namn" placeholder="Produktnamn" autocomplete="off">
       <button class="bred">Lägg till</button>
-      <button type="button" class="bred grå" id="avbryt">Avbryt</button>
     </form>
   </div>
 
   <div class="modal" id="panel" hidden>
     <div class="ruta">
-      <span id="valdKat"></span>
+      <button class="kryss" id="klar" aria-label="Stäng">✕</button>
       <strong id="vald"></strong>
       <div id="siffra"></div>
       <div class="rad">
@@ -118,19 +119,18 @@
       <div class="rad">
         <button class="grå" id="antal">Ange antal</button>
       </div>
-      <button class="bred" id="klar">Klar</button>
     </div>
   </div>
 
   <div class="modal" id="redigera" hidden>
     <div class="ruta" id="redRuta">
+      <button class="kryss" id="redKlar" aria-label="Stäng">✕</button>
       <strong id="redKat"></strong>
       <div id="redLista"></div>
       <div class="rad">
         <input id="nyProdukt" placeholder="Ny produkt" autocomplete="off">
         <button id="läggTill">+</button>
       </div>
-      <button class="bred" id="redKlar">Klar</button>
     </div>
   </div>
 
@@ -212,7 +212,7 @@ function uppdatera() {
       const namn = document.createElement('span');
       const datum = document.createElement('small');
       const antal = document.createElement('strong');
-      namn.textContent = p.rubrik ? `${p.rubrik} – ${p.namn}` : p.namn;
+      namn.textContent = p.rubrik ? `${p.rubrik} - ${p.namn}` : `${visningsnamn(kat)} - ${p.namn}`;
       datum.textContent = p.ändrad ? `Ändrad ${p.ändrad}` : '';
       namn.append(datum);
       antal.textContent = `${p.antal} st`;
@@ -228,8 +228,7 @@ function uppdatera() {
   $('panel').hidden = !p;
   document.body.style.overflow = p || !$('redigera').hidden ? 'hidden' : '';
   if (p) {
-    $('valdKat').textContent = visningsnamn(p.kat || 'Övrigt');
-    $('vald').textContent = p.namn;
+    $('vald').textContent = p.rubrik ? `${p.rubrik} - ${p.namn}` : `${visningsnamn(p.kat || 'Övrigt')} - ${p.namn}`;
     $('siffra').textContent = p.antal;
   }
 }
@@ -292,7 +291,7 @@ function stängOchSkrolla() {
   const kat = visningsnamn(p.kat || 'Övrigt');
   const rubrik = [...document.querySelectorAll('h2')].find(h => h.textContent === kat);
   if (!rubrik) return;
-  const text = p.rubrik ? `${p.rubrik} – ${p.namn}` : p.namn;
+  const text = p.rubrik ? `${p.rubrik} - ${p.namn}` : `${kat} - ${p.namn}`;
   const li = [...rubrik.nextElementSibling.children].find(r =>
     r.firstChild.firstChild.textContent === text);
   (li || rubrik).classList.add('markerad');
