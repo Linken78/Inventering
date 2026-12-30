@@ -23,7 +23,6 @@
   main { padding: 16px 16px calc(env(safe-area-inset-bottom) + 24px); }
   h2 { font-size: 20px; margin: 0; -webkit-user-select: none; user-select: none; }
   .katrad { display: flex; align-items: center; gap: 8px; margin: 24px 0 8px; }
-  .penna { background: #e5e5ea; color: #000; font-size: 15px; padding: 6px 10px; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { display: flex; justify-content: space-between; align-items: center; gap: 12px;
        background: #fff; padding: 12px 16px; margin-bottom: 6px; border-radius: 12px; }
@@ -49,6 +48,10 @@
   .inlogg h3 { margin: 0 0 4px; font-size: 20px; }
   .inlogg p { color: #6c6c70; font-size: 14px; margin: 0 0 8px; }
   .inlogg input { background: #f2f2f7; margin-top: 10px; text-align: left; }
+  .lösenRad { position: relative; }
+  .lösenRad input { padding-right: 48px; }
+  .öga { position: absolute; right: 6px; top: 10px; background: none; color: #6c6c70;
+         font-size: 18px; padding: 8px 10px; }
   .minne { display: flex; align-items: center; gap: 8px; margin-top: 14px;
            font-size: 15px; text-align: left; }
   .minne input { width: 22px; height: 22px; margin: 0; accent-color: #007aff; }
@@ -97,7 +100,10 @@
       <h3 id="logTitel">Logga in</h3>
       <p id="logText">Fyll i dina uppgifter för att komma åt inventeringen.</p>
       <input type="email" id="logMejl" placeholder="E-post" autocomplete="username">
-      <input type="password" id="logLösen" placeholder="Lösenord" autocomplete="current-password">
+      <div class="lösenRad">
+        <input type="password" id="logLösen" placeholder="Lösenord" autocomplete="current-password">
+        <button type="button" class="öga" id="visaLösen" aria-label="Visa lösenord">👁</button>
+      </div>
       <label class="minne">
         <input type="checkbox" id="komIhåg">
         Kom ihåg lösenordet
@@ -185,14 +191,14 @@ const egenRubrik = ['Nätverkskontakter', 'Brytskydd', 'Sköldade Kontakter'];
 // Kategorier vars produkter inte ska ha kategorinamnet framför sig
 const utanKategori = ['Ström', ...egenRubrik];
 
-// Från Excelarket: "namn:antal"
+// Produkterna som listan byggs av, alla med startvärdet 0
 const start = {
-  'Japan 8': '2m:2|3m:2|3m vnkl:2|5m:2',
-  'Apparatkabel': '3m:2|3m vnkl:2|5m:2',
-  'Mussepigg': '3m:3',
-  'CAT 6': '0,5m:2|1m:2|2m:2|3m:2|5m:2|7m:2|10m:2|Nätverkskontakter:0|Brytskydd:0|Sköldade Kontakter:0',
-  'HDMI': '0,9m:2|1,8m:2|3m:2|4,6m:2|7,6m:2|10,7m:2',
-  'Ström': 'Öppningsbar 3-vägs Uttag:3|Stickpropp Vinklad Svart:8|Stickpropp Vinklad Vit:5|3-vägs Grendosa 1,5m:2|3-vägs Grendosa 3m:2|3-vägs Grendosa 5m:2'
+  'Japan 8': '2m|3m|3m vnkl|5m',
+  'Apparatkabel': '3m|3m vnkl|5m',
+  'Mussepigg': '3m',
+  'CAT 6': '0,5m|1m|2m|3m|5m|7m|10m|Nätverkskontakter|Brytskydd|Sköldade Kontakter',
+  'HDMI': '0,9m|1,8m|2m|3m|4,6m|7,6m|10,7m',
+  'Ström': 'Öppningsbar 3-vägs Uttag|Stickpropp Vinklad Svart|Stickpropp Vinklad Vit|3-vägs Grendosa 1,5m|3-vägs Grendosa 3m|3-vägs Grendosa 5m'
 };
 
 let produkter = [];
@@ -227,6 +233,14 @@ function bytLoginLäge(skapa) {
   $('bytLäge').textContent = skapa ? 'Har du redan ett konto?' : 'Skapa konto';
   $('logFel').hidden = true;
 }
+
+// Ögat visar eller döljer lösenordet
+$('visaLösen').onclick = () => {
+  const dold = $('logLösen').type === 'password';
+  $('logLösen').type = dold ? 'text' : 'password';
+  $('visaLösen').textContent = dold ? '🙈' : '👁';
+  $('visaLösen').setAttribute('aria-label', dold ? 'Dölj lösenord' : 'Visa lösenord');
+};
 
 $('loggaInForm').onsubmit = e => {
   e.preventDefault();
@@ -294,15 +308,14 @@ function radText(p) {
   return utanKategori.includes(kat) || p.rubrik ? namn : `${visningsnamn(kat)} - ${namn}`;
 }
 
+// Bygger hela listan en gång, alla antal 0
 function fyllLista() {
   if (localStorage.getItem('arkInläst')) return;
   let id = 1;
   for (const [kat, rader] of Object.entries(start)) {
-    for (const rad of rader.split('|')) {
-      const [namn, antal] = rad.split(':');
+    for (const namn of rader.split('|')) {
       produkter.push({ id: id++, kat, rubrik: egenRubrik.includes(namn) ? namn : '',
-                       namn, antal: Number(antal),
-                       ändrad: Number(antal) ? '2026-12-30' : '' });
+                       namn, antal: 0, ändrad: '' });
     }
   }
   localStorage.setItem('arkInläst', 'ja');
@@ -449,7 +462,7 @@ $('form').onsubmit = e => {
   e.preventDefault();
   const namn = $('namn').value.trim();
   if (!namn) return;
-  const p = { id: Date.now(), kat: $('kat').value, rubrik: '', namn, antal: 0, ändrad: idag() };
+  const p = { id: Date.now(), kat: $('kat').value, rubrik: '', namn, antal: 0, ändrad: '' };
   produkter.push(p);
   valdId = p.id;
   ändrat = false;
