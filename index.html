@@ -129,6 +129,7 @@
       <div class="rad">
         <button class="grå" id="antal">Ange antal</button>
       </div>
+      <button class="bred" id="bekräfta" hidden>Bekräfta</button>
     </div>
   </div>
 
@@ -158,6 +159,7 @@ const start = {
 let produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
 let valdId = null;
 let redLäge = false;
+let ändrat = false;
 const vald = () => produkter.find(p => p.id === valdId);
 const idag = () => new Date().toLocaleDateString('sv-SE');
 
@@ -195,13 +197,11 @@ function fyllKategorier(valj) {
   if (valj && allaKategorier().includes(valj)) $('kat').value = valj;
 }
 
-// Bygger en kategorilista med rader. läget 'red' ger − och +
+// Bygger kategorilistan. läget 'red' ger − och +
 function byggGrupper() {
   const grupper = {};
-  for (const p of produkter) {
-    const kat = p.kat || 'Övrigt';
-    (grupper[kat] ||= []).push(p);
-  }
+  for (const p of produkter) (grupper[p.kat || 'Övrigt'] ||= []).push(p);
+
   return Object.entries(grupper).flatMap(([kat, rader]) => {
     const katrad = document.createElement('div');
     katrad.className = 'katrad';
@@ -244,7 +244,7 @@ function byggGrupper() {
         const antal = document.createElement('strong');
         antal.textContent = `${p.antal} st`;
         li.append(antal);
-        li.onclick = () => { $('sök').blur(); valdId = p.id; uppdatera(); };
+        li.onclick = () => { $('sök').blur(); valdId = p.id; ändrat = false; uppdatera(); };
       }
       return li;
     }));
@@ -254,26 +254,18 @@ function byggGrupper() {
 
 function uppdatera() {
   spara();
-  const ord = $('sök').value.toLowerCase().split(/\s+/).filter(Boolean);
-  const valda = produkter.filter(p => {
-    const kat = p.kat || 'Övrigt';
-    const text = `${visningsnamn(kat)} ${kat} ${p.rubrik} ${p.namn}`.toLowerCase();
-    return ord.every(o => text.includes(o));
-  });
-
-  // Startsidan, med sökningen
-  const grupper = {};
-  for (const p of valda) (grupper[p.kat || 'Övrigt'] ||= []).push(p);
-  $('lista').replaceChildren(...byggGrupper());
 
   // Redigeringssidan, utan sökning
   const sparatLäge = redLäge;
   redLäge = true;
-  const sparatSök = $('sök').value;
-  $('sök').value = '';
   $('redLista').replaceChildren(...byggGrupper());
   redLäge = sparatLäge;
-  $('sök').value = sparatSök;
+
+  // Startsidan, med sökningen
+  const ord = $('sök').value.toLowerCase().split(/\s+/).filter(Boolean);
+  if (ord.length) $('lista').textContent = '';
+  const alla = byggGrupper();
+  $('lista').replaceChildren(...byggGrupper());
 
   $('start').hidden = redLäge;
   $('redLäge').hidden = !redLäge;
@@ -282,6 +274,7 @@ function uppdatera() {
   const p = vald();
   $('panel').hidden = !p;
   document.body.style.overflow = p ? 'hidden' : '';
+  $('bekräfta').hidden = !ändrat;
   if (p) {
     $('vald').textContent = radText(p);
     $('siffra').textContent = p.antal;
@@ -291,6 +284,7 @@ function uppdatera() {
 function sättAntal(n) {
   vald().antal = n;
   vald().ändrad = idag();
+  ändrat = true;
   uppdatera();
 }
 
@@ -298,6 +292,7 @@ function sättAntal(n) {
 function stängOchSkrolla() {
   const p = vald();
   valdId = null;
+  ändrat = false;
   $('sök').value = '';
   uppdatera();
   if (!p) return;
@@ -337,12 +332,14 @@ $('form').onsubmit = e => {
   const p = { id: Date.now(), kat: $('kat').value, rubrik: '', namn, antal: 0, ändrad: idag() };
   produkter.push(p);
   valdId = p.id;
+  ändrat = false;
   $('namn').blur();
   $('ny').hidden = true;
   $('sök').value = '';
   uppdatera();
 };
 
+$('bekräfta').onclick = stängOchSkrolla;
 $('klar').onclick = stängOchSkrolla;
 $('plus').onclick = () => sättAntal(vald().antal + 1);
 $('minus').onclick = () => { if (vald().antal > 0) sättAntal(vald().antal - 1); };
@@ -387,3 +384,4 @@ uppdatera();
 </script>
 </body>
 </html>
+
