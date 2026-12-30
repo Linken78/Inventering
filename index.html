@@ -21,7 +21,9 @@
                   padding: 8px 14px; }
 
   main { padding: 16px 16px calc(env(safe-area-inset-bottom) + 24px); }
-  h2 { font-size: 20px; margin: 24px 0 8px; }
+  h2 { font-size: 20px; margin: 0; }
+  .katrad { display: flex; align-items: center; gap: 8px; margin: 24px 0 8px; }
+  .penna { background: #e5e5ea; color: #000; font-size: 15px; padding: 6px 10px; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { display: flex; justify-content: space-between; gap: 12px; background: #fff;
        padding: 12px 16px; margin-bottom: 6px; border-radius: 12px; }
@@ -54,11 +56,17 @@
            -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .modal[hidden] { display: none; }
   .ruta { background: #fff; width: 100%; max-width: 360px; padding: 20px;
-          border-radius: 18px; text-align: center; box-shadow: 0 10px 30px #0004; }
+          border-radius: 18px; text-align: center; box-shadow: 0 10px 30px #0004;
+          max-height: 80vh; overflow-y: auto; }
   .ruta input, .ruta select { background: #f2f2f7; margin-top: 12px; }
+  #vald { display: block; font-size: 20px; }
+  #siffra { font-size: 64px; font-weight: 700; margin: 16px 0; }
   .rad { display: flex; gap: 8px; margin-top: 12px; }
   .rad button { flex: 1; }
   .stor { font-size: 34px; }
+  .vara { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .vara input { flex: 1; margin: 0; background: #f2f2f7; }
+  .vara .penna { padding: 10px; }
 </style>
 </head>
 <body>
@@ -100,15 +108,27 @@
   <div class="modal" id="panel" hidden>
     <div class="ruta">
       <strong id="vald"></strong>
+      <div id="siffra"></div>
       <div class="rad">
         <button class="stor" id="minus">−</button>
         <button class="stor" id="plus">+</button>
       </div>
       <div class="rad">
         <button class="grå" id="antal">Ange antal</button>
-        <button class="röd" id="radera">Ta bort</button>
       </div>
       <button class="bred" id="klar">Klar</button>
+    </div>
+  </div>
+
+  <div class="modal" id="redigera" hidden>
+    <div class="ruta" id="redRuta">
+      <strong id="redKat"></strong>
+      <div id="redLista"></div>
+      <div class="rad">
+        <input id="nyProdukt" placeholder="Ny produkt" autocomplete="off">
+        <button id="läggTill">+</button>
+      </div>
+      <button class="bred" id="redKlar">Klar</button>
     </div>
   </div>
 
@@ -127,6 +147,7 @@ const start = {
 
 let produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
 let valdId = null;
+let redKat = null;
 const vald = () => produkter.find(p => p.id === valdId);
 const idag = () => new Date().toLocaleDateString('sv-SE');
 
@@ -143,6 +164,10 @@ if (!localStorage.getItem('arkInläst')) {
   localStorage.setItem('arkInläst', 'ja');
 }
 
+function spara() {
+  localStorage.setItem('inventering', JSON.stringify(produkter));
+}
+
 function fyllKategorier() {
   const namn = new Set([...Object.keys(start), ...produkter.map(p => p.kat || 'Övrigt')]);
   $('kat').replaceChildren(...[...namn].map(k => new Option(k, k)),
@@ -150,7 +175,7 @@ function fyllKategorier() {
 }
 
 function uppdatera() {
-  localStorage.setItem('inventering', JSON.stringify(produkter));
+  spara();
   const ord = $('sök').value.toLowerCase().split(/\s+/).filter(Boolean);
   const grupper = {};
   for (const p of produkter) {
@@ -160,8 +185,17 @@ function uppdatera() {
   }
 
   $('lista').replaceChildren(...Object.entries(grupper).flatMap(([kat, rader]) => {
+    const katrad = document.createElement('div');
+    katrad.className = 'katrad';
     const rubrik = document.createElement('h2');
     rubrik.textContent = kat;
+    const penna = document.createElement('button');
+    penna.className = 'penna';
+    penna.textContent = '✎';
+    penna.setAttribute('aria-label', `Redigera ${kat}`);
+    penna.onclick = () => öppnaRedigera(kat);
+    katrad.append(rubrik, penna);
+
     const ul = document.createElement('ul');
     ul.append(...rader.map(p => {
       const li = document.createElement('li');
@@ -176,20 +210,64 @@ function uppdatera() {
       li.onclick = () => { $('sök').blur(); valdId = p.id; uppdatera(); };
       return li;
     }));
-    return [rubrik, ul];
+    return [katrad, ul];
   }));
   if (!Object.keys(grupper).length) $('lista').textContent = 'Inga träffar';
 
   const p = vald();
   $('panel').hidden = !p;
-  document.body.style.overflow = p ? 'hidden' : '';
-  if (p) $('vald').textContent = `${p.kat || 'Övrigt'} ${p.namn}: ${p.antal} st`;
+  document.body.style.overflow = p || !$('redigera').hidden ? 'hidden' : '';
+  if (p) {
+    $('vald').textContent = p.namn;
+    $('siffra').textContent = p.antal;
+  }
 }
 
 function sättAntal(n) {
   vald().antal = n;
   vald().ändrad = idag();
   uppdatera();
+}
+
+// Redigera produkterna i en kategori
+function öppnaRedigera(kat) {
+  redKat = kat;
+  $('redKat').textContent = kat;
+  $('nyProdukt').value = '';
+  visaRedLista();
+  $('redigera').hidden = false;
+}
+
+function visaRedLista() {
+  const rader = produkter.filter(p => (p.kat || 'Övrigt') === redKat);
+  $('redLista').replaceChildren(...rader.map(p => {
+    const div = document.createElement('div');
+    div.className = 'vara';
+    const input = document.createElement('input');
+    input.value = p.namn;
+    input.onchange = () => {
+      const namn = input.value.trim();
+      if (!namn) { input.value = p.namn; return; }
+      p.namn = namn;
+      p.ändrad = idag();
+      spara();
+      uppdatera();
+    };
+    const taBort = document.createElement('button');
+    taBort.className = 'penna röd';
+    taBort.textContent = '🗑';
+    taBort.setAttribute('aria-label', `Ta bort ${p.namn}`);
+    taBort.onclick = () => {
+      if (!confirm(`Ta bort ${p.namn}?`)) return;
+      produkter = produkter.filter(x => x.id !== p.id);
+      if (valdId === p.id) valdId = null;
+      spara();
+      visaRedLista();
+      uppdatera();
+    };
+    div.append(input, taBort);
+    return div;
+  }));
 }
 
 // Stänger rutan och skrollar till kategorin du redigerade
@@ -248,12 +326,18 @@ $('antal').onclick = () => {
   if (svar?.trim() && Number.isInteger(n) && n >= 0) sättAntal(n);
 };
 
-$('radera').onclick = () => {
-  if (!confirm(`Ta bort ${vald().namn}?`)) return;
-  produkter = produkter.filter(p => p.id !== valdId);
-  valdId = null;
+$('läggTill').onclick = () => {
+  const namn = $('nyProdukt').value.trim();
+  if (!namn) return;
+  produkter.push({ id: Date.now(), kat: redKat, namn, antal: 0, ändrad: idag() });
+  $('nyProdukt').value = '';
+  spara();
+  visaRedLista();
   uppdatera();
 };
+
+$('nyProdukt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('läggTill').click(); } };
+$('redKlar').onclick = () => { $('redigera').hidden = true; uppdatera(); };
 
 $('export').onclick = async () => {
   const fil = new File([JSON.stringify(produkter, null, 2)], 'inventering.json',
