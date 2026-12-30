@@ -16,9 +16,9 @@
 
   header { display: flex; align-items: center; gap: 12px; background: #fff;
            padding: calc(env(safe-area-inset-top) + 10px) 16px 10px; }
-  header img { height: 34px; }
-  header h1 { font-size: 18px; margin: 0; flex: 1; }
-  header button { background: #e5e5ea; font-size: 22px; line-height: 1; padding: 8px 14px; }
+  header img { height: 34px; margin: 0 auto; }
+  header button { background: #e5e5ea; color: #000; font-size: 22px; line-height: 1;
+                  padding: 8px 14px; }
 
   main { padding: 16px 16px calc(env(safe-area-inset-bottom) + 24px); }
   h2 { font-size: 20px; margin: 24px 0 8px; }
@@ -35,12 +35,14 @@
   #meny { position: fixed; inset: 0; background: #0004;
           -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   #meny[hidden] { display: none; }
-  .utdrag { position: absolute; top: 0; right: 0; bottom: 0; width: min(78%, 300px);
+  .utdrag { position: absolute; top: 0; bottom: 0; left: 0; width: min(78%, 300px);
             background: #fff; padding: calc(env(safe-area-inset-top) + 20px) 20px
             calc(env(safe-area-inset-bottom) + 20px); display: flex;
-            flex-direction: column; gap: 10px; box-shadow: -6px 0 24px #0003;
+            flex-direction: column; gap: 10px; box-shadow: 6px 0 24px #0003;
             animation: glid .2s ease-out; }
-  @keyframes glid { from { transform: translateX(100%); } to { transform: none; } }
+  @keyframes glid { from { transform: translateX(-100%); } to { transform: none; } }
+  .utdrag .kryss { align-self: flex-end; background: none; color: #000; font-size: 26px;
+                   line-height: 1; padding: 0 6px; }
   .utdrag strong { font-size: 17px; margin-bottom: 6px; }
   .utdrag button { text-align: left; }
   .grå { background: #e5e5ea; color: #000; }
@@ -61,9 +63,9 @@
 </head>
 <body>
   <header>
-    <img src="logic-logo.jpg" alt="Logic">
-    <h1>Inventering</h1>
     <button id="menyKnapp" aria-label="Meny">☰</button>
+    <img src="logic-logo.jpg" alt="Logic">
+    <span style="width:52px"></span>
   </header>
 
   <main>
@@ -77,10 +79,10 @@
 
   <div id="meny" hidden>
     <div class="utdrag" id="utdrag">
+      <button class="kryss" id="stängMeny" aria-label="Stäng">✕</button>
       <strong>Meny</strong>
       <button class="grå" id="export">Exportera JSON</button>
       <button class="grå" id="import">Importera JSON</button>
-      <button class="grå" id="stängMeny">Stäng</button>
     </div>
   </div>
   <input type="file" id="fil" accept=".json,application/json" hidden>
