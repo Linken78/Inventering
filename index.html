@@ -14,6 +14,10 @@
   input, select, button { font-size: 17px; border: 0; border-radius: 10px; padding: 12px; }
   input, select { background: #fff; color: #000; width: 100%; min-width: 0; }
   button { background: #007aff; color: #fff; }
+  h1 { font-size: 28px; margin: 0; }
+  .topp { display: flex; align-items: center; justify-content: space-between;
+          gap: 12px; margin-bottom: 16px; }
+  .topp button { padding: 10px 14px; font-size: 15px; white-space: nowrap; }
   h2 { font-size: 20px; margin: 24px 0 8px; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { display: flex; justify-content: space-between; gap: 12px; background: #fff;
@@ -36,11 +40,13 @@
 </style>
 </head>
 <body>
-  <h1>Inventering</h1>
+  <div class="topp">
+    <h1>Inventering</h1>
+    <button id="öppnaNy">+ Ny produkt</button>
+  </div>
   <input type="search" id="sök" placeholder="Sök" autocomplete="off">
   <div id="lista"></div>
 
-  <button class="bred" id="öppnaNy">+ Ny produkt</button>
   <div class="rad">
     <button class="grå" id="export">Exportera JSON</button>
     <button class="grå" id="import">Importera JSON</button>
@@ -162,12 +168,11 @@ function stängOchSkrolla() {
   const kat = p.kat || 'Övrigt';
   const rubrik = [...document.querySelectorAll('h2')].find(h => h.textContent === kat);
   if (!rubrik) return;
-  const rad = rubrik.nextElementSibling.children[p.id % 1000] || rubrik;
   const li = [...rubrik.nextElementSibling.children].find(r =>
     r.firstChild.firstChild.textContent === p.namn);
-  (li || rad).classList.add('markerad');
+  (li || rubrik).classList.add('markerad');
   (li || rubrik).scrollIntoView({ block: 'center' });
-  setTimeout(() => (li || rad).classList.remove('markerad'), 2000);
+  setTimeout(() => (li || rubrik).classList.remove('markerad'), 2000);
 }
 
 $('sök').oninput = uppdatera;
