@@ -19,6 +19,7 @@
   li { display: flex; justify-content: space-between; gap: 12px; background: #fff;
        padding: 12px 16px; margin-bottom: 6px; border-radius: 12px; }
   small { display: block; color: #6c6c70; font-size: 12px; }
+  .markerad { background: #e5f1ff; box-shadow: 0 0 0 2px #007aff; }
   .modal { position: fixed; inset: 0; display: flex; align-items: center;
            justify-content: center; padding: 20px; background: #0004;
            -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
@@ -36,7 +37,7 @@
 </head>
 <body>
   <h1>Inventering</h1>
-  <input type="search" id="sök" placeholder="Sök produkt eller kategori" autocomplete="off">
+  <input type="search" id="sök" placeholder="Sök" autocomplete="off">
   <div id="lista"></div>
 
   <button class="bred" id="öppnaNy">+ Ny produkt</button>
@@ -151,6 +152,24 @@ function sättAntal(n) {
   uppdatera();
 }
 
+// Stänger rutan och skrollar till kategorin du redigerade
+function stängOchSkrolla() {
+  const p = vald();
+  valdId = null;
+  $('sök').value = '';
+  uppdatera();
+  if (!p) return;
+  const kat = p.kat || 'Övrigt';
+  const rubrik = [...document.querySelectorAll('h2')].find(h => h.textContent === kat);
+  if (!rubrik) return;
+  const rad = rubrik.nextElementSibling.children[p.id % 1000] || rubrik;
+  const li = [...rubrik.nextElementSibling.children].find(r =>
+    r.firstChild.firstChild.textContent === p.namn);
+  (li || rad).classList.add('markerad');
+  (li || rubrik).scrollIntoView({ block: 'center' });
+  setTimeout(() => (li || rad).classList.remove('markerad'), 2000);
+}
+
 $('sök').oninput = uppdatera;
 
 $('öppnaNy').onclick = () => { fyllKategorier(); $('namn').value = ''; $('ny').hidden = false; };
@@ -176,7 +195,7 @@ $('form').onsubmit = e => {
   uppdatera();
 };
 
-$('klar').onclick = () => { valdId = null; uppdatera(); };
+$('klar').onclick = stängOchSkrolla;
 $('plus').onclick = () => sättAntal(vald().antal + 1);
 $('minus').onclick = () => { if (vald().antal > 0) sättAntal(vald().antal - 1); };
 
