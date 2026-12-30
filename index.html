@@ -87,6 +87,7 @@
   .ruta input, .ruta select { background: #f2f2f7; margin-top: 12px; text-align: left; }
   #vald { display: block; font-size: 20px; }
   #siffra { font-size: 64px; font-weight: 700; margin: 16px 0; }
+  #skrivAntal { text-align: center; }
   .rad { display: flex; gap: 8px; margin-top: 12px; }
   .rad button { flex: 1; }
   .stor { font-size: 34px; }
@@ -170,6 +171,7 @@
         <button class="stor" id="minus">−</button>
         <button class="stor" id="plus">+</button>
       </div>
+      <input type="number" id="skrivAntal" inputmode="numeric" placeholder="Ange antal" hidden>
       <div class="rad">
         <button class="grå" id="antal">Ange antal</button>
       </div>
@@ -178,8 +180,6 @@
   </div>
 
 <script>
-console.log('version 2');
-
 const $ = id => document.getElementById(id);
 
 // Kategorin visas olika i listan och i rutan
@@ -244,7 +244,6 @@ $('loggaInForm').onsubmit = e => {
   e.preventDefault();
   const mejl = $('logMejl').value.trim().toLowerCase();
   const lösen = $('logLösen').value;
-  console.log('logga in', mejl, 'skapaKonto =', skapaKonto);
   if (!mejl || !lösen) {
     $('logFel').textContent = 'Fyll i både e-post och lösenord.';
     $('logFel').hidden = false;
@@ -278,9 +277,6 @@ function komIhågHantera(mejl, lösen) {
 }
 
 function startaAppen() {
-  console.log('startaAppen, arkInläst =', localStorage.getItem('arkInläst'),
-              'sparade produkter =',
-              (JSON.parse(localStorage.getItem('inventering') || '[]')).length);
   $('login').hidden = true;
   $('appen').hidden = false;
   $('menyMejl').textContent = localStorage.getItem('inventering_mejl') || '';
@@ -311,9 +307,8 @@ function radText(p) {
 
 // Bygger hela listan en gång, alla antal 0
 function fyllLista() {
-  if (localStorage.getItem('arkInläst')) {
+  if (localStorage.getItem('arkInläst') && localStorage.getItem('inventering')) {
     produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
-    console.log('listan lästes från telefonen:', produkter.length, 'produkter');
     return;
   }
   let id = 1;
@@ -325,7 +320,6 @@ function fyllLista() {
   }
   localStorage.setItem('arkInläst', 'ja');
   spara();
-  console.log('listan skapades:', produkter.length, 'produkter');
 }
 
 function spara() {
@@ -416,6 +410,9 @@ function uppdatera() {
   if (p) {
     $('vald').textContent = radText(p);
     $('siffra').textContent = p.antal;
+  } else {
+    $('skrivAntal').hidden = true;
+    $('antal').hidden = false;
   }
 }
 
@@ -476,15 +473,45 @@ $('form').onsubmit = e => {
   uppdatera();
 };
 
+$('antal').onclick = () => {
+  $('antal').hidden = true;
+  $('skrivAntal').hidden = false;
+  $('skrivAntal').value = vald().antal;
+  $('skrivAntal').focus();
+  $('skrivAntal').select();
+};
+
+// Siffran följer med medan du skriver
+$('skrivAntal').oninput = () => {
+  const text = $('skrivAntal').value;
+  $('siffra').textContent = text === '' ? 0 : text;
+  ändrat = true;
+  $('bekräfta').hidden = false;
+};
+
+$('skrivAntal').onkeydown = e => {
+  if (e.key === 'Enter') { e.preventDefault(); $('skrivAntal').blur(); }
+};
+
+// Värdet sparas när fältet lämnas
+$('skrivAntal').onblur = () => {
+  const n = Math.max(0, Math.floor(Number($('skrivAntal').value) || 0));
+  const p = vald();
+  if (p) {
+    p.antal = n;
+    p.ändrad = idag();
+    spara();
+    $('siffra').textContent = n;
+  }
+  $('skrivAntal').value = n;
+};
+
 $('bekräfta').onclick = stängOchSkrolla;
 $('klar').onclick = stängOchSkrolla;
-$('plus').onclick = () => sättAntal(vald().antal + 1);
-$('minus').onclick = () => { if (vald().antal > 0) sättAntal(vald().antal - 1); };
-
-$('antal').onclick = () => {
-  const svar = prompt('Nytt antal:', vald().antal);
-  const n = Number(svar);
-  if (svar?.trim() && Number.isInteger(n) && n >= 0) sättAntal(n);
+$('plus').onclick = () => { $('skrivAntal').hidden = true; $('antal').hidden = false; sättAntal(vald().antal + 1); };
+$('minus').onclick = () => {
+  $('skrivAntal').hidden = true; $('antal').hidden = false;
+  if (vald().antal > 0) sättAntal(vald().antal - 1);
 };
 
 $('export').onclick = async () => {
@@ -523,7 +550,6 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 (function start() {
   const k = konto();
   const minne = JSON.parse(localStorage.getItem('inventering_minne') || 'null');
-  console.log('start: konto =', !!k, 'minne =', !!minne);
   if (!k) {
     bytLoginLäge(true);
     return;
