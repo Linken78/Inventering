@@ -21,16 +21,22 @@
                   padding: 8px 14px; }
 
   main { padding: 16px 16px calc(env(safe-area-inset-bottom) + 24px); }
-  h2 { font-size: 20px; margin: 24px 0 8px; }
+  h2 { font-size: 20px; margin: 0; -webkit-user-select: none; user-select: none; }
+  .katrad { display: flex; align-items: center; gap: 8px; margin: 24px 0 8px; }
+  .penna { background: #e5e5ea; color: #000; font-size: 15px; padding: 6px 10px; }
   ul { list-style: none; padding: 0; margin: 0; }
-  li { display: flex; justify-content: space-between; gap: 12px; background: #fff;
-       padding: 12px 16px; margin-bottom: 6px; border-radius: 12px; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 12px;
+       background: #fff; padding: 12px 16px; margin-bottom: 6px; border-radius: 12px; }
+  li span { flex: 1; }
   small { display: block; color: #6c6c70; font-size: 12px; }
   .markerad { background: #e5f1ff; box-shadow: 0 0 0 2px #007aff; }
   .topp { display: flex; align-items: center; justify-content: space-between;
           gap: 12px; margin-bottom: 16px; }
   .topp h2 { margin: 0; }
   .topp button { padding: 10px 14px; font-size: 15px; white-space: nowrap; }
+  .mini { background: #e5e5ea; color: #000; font-size: 18px; line-height: 1;
+          padding: 6px 12px; border-radius: 9px; }
+  .mini.röd { background: #ff3b30; color: #fff; }
 
   #meny { position: fixed; inset: 0; background: #0004;
           -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
@@ -64,17 +70,6 @@
   .rad { display: flex; gap: 8px; margin-top: 12px; }
   .rad button { flex: 1; }
   .stor { font-size: 34px; }
-  .vara { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-  .vara input { flex: 1; margin: 0; background: #f2f2f7; }
-  .vara .penna { padding: 10px; }
-
-  #redVal { margin-top: 12px; background: #f2f2f7; }
-  #redLista { text-align: left; margin-top: 12px; }
-  #redLista h3 { font-size: 15px; margin: 16px 0 6px; color: #6c6c70; }
-  .varaRad { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-             background: #f2f2f7; padding: 10px 12px; border-radius: 10px;
-             margin-bottom: 6px; }
-  .varaRad button { background: none; color: #000; font-size: 18px; padding: 0 6px; }
 </style>
 </head>
 <body>
@@ -84,7 +79,7 @@
     <span style="width:52px"></span>
   </header>
 
-  <main>
+  <main id="start">
     <div class="topp">
       <h2>Sök</h2>
       <button id="öppnaNy">+ Ny produkt</button>
@@ -93,11 +88,19 @@
     <div id="lista"></div>
   </main>
 
+  <main id="redLäge" hidden>
+    <div class="topp">
+      <h2>Redigera produkter</h2>
+      <button class="grå" id="klarRed">Klar</button>
+    </div>
+    <div id="redLista"></div>
+  </main>
+
   <div id="meny" hidden>
     <div class="utdrag" id="utdrag">
       <button class="kryss" id="stängMeny" aria-label="Stäng">✕</button>
       <strong>Meny</strong>
-      <button class="grå" id="öppnaRed">Redigera produkter</button>
+      <button class="grå" id="redKnapp">Redigera produkter</button>
       <button class="grå" id="export">Exportera JSON</button>
       <button class="grå" id="import">Importera JSON</button>
     </div>
@@ -107,7 +110,7 @@
   <div class="modal" id="ny" hidden>
     <form class="ruta" id="form">
       <button type="button" class="kryss" id="avbryt" aria-label="Stäng">✕</button>
-      <strong>Ny produkt</strong>
+      <strong id="nyTitel">Ny produkt</strong>
       <select id="kat"></select>
       <input id="namn" placeholder="Produktnamn" autocomplete="off">
       <button class="bred">Lägg till</button>
@@ -129,23 +132,10 @@
     </div>
   </div>
 
-  <div class="modal" id="redigera" hidden>
-    <div class="ruta">
-      <button class="kryss" id="redKlar" aria-label="Stäng">✕</button>
-      <strong>Redigera produkter</strong>
-      <select id="redVal"></select>
-      <div id="redLista"></div>
-      <div class="rad">
-        <input id="nyProdukt" placeholder="Ny produkt" autocomplete="off">
-        <button id="läggTill">+</button>
-      </div>
-    </div>
-  </div>
-
 <script>
 const $ = id => document.getElementById(id);
 
-// Kategorin visas olika i listan och i redigeringsrutan
+// Kategorin visas olika i listan och i rutan
 const visningsnamn = kat =>
   kat === 'CAT 6' ? 'Nätverkskabel' : kat;
 
@@ -167,6 +157,7 @@ const start = {
 
 let produkter = JSON.parse(localStorage.getItem('inventering') || '[]');
 let valdId = null;
+let redLäge = false;
 const vald = () => produkter.find(p => p.id === valdId);
 const idag = () => new Date().toLocaleDateString('sv-SE');
 
@@ -198,47 +189,99 @@ function spara() {
 const allaKategorier = () =>
   [...new Set([...Object.keys(start), ...produkter.map(p => p.kat || 'Övrigt')])];
 
-function fyllKategorier() {
-  const nu = $('kat').value;
+function fyllKategorier(valj) {
   $('kat').replaceChildren(...allaKategorier().map(k => new Option(visningsnamn(k), k)),
                            new Option('+ Ny kategori…', 'ny'));
-  if (allaKategorier().includes(nu)) $('kat').value = nu;
+  if (valj && allaKategorier().includes(valj)) $('kat').value = valj;
 }
 
-function uppdatera() {
-  spara();
-  const ord = $('sök').value.toLowerCase().split(/\s+/).filter(Boolean);
+// Bygger en kategorilista med rader. läget 'red' ger − och +
+function byggGrupper() {
   const grupper = {};
   for (const p of produkter) {
     const kat = p.kat || 'Övrigt';
-    const text = `${visningsnamn(kat)} ${kat} ${p.rubrik} ${p.namn}`.toLowerCase();
-    if (ord.every(o => text.includes(o))) (grupper[kat] ||= []).push(p);
+    (grupper[kat] ||= []).push(p);
   }
-
-  $('lista').replaceChildren(...Object.entries(grupper).flatMap(([kat, rader]) => {
+  return Object.entries(grupper).flatMap(([kat, rader]) => {
+    const katrad = document.createElement('div');
+    katrad.className = 'katrad';
     const rubrik = document.createElement('h2');
     rubrik.textContent = visningsnamn(kat);
+    katrad.append(rubrik);
+    if (redLäge) {
+      const plus = document.createElement('button');
+      plus.className = 'mini';
+      plus.textContent = '+';
+      plus.setAttribute('aria-label', `Lägg till i ${visningsnamn(kat)}`);
+      plus.onclick = () => { fyllKategorier(kat); $('namn').value = ''; $('ny').hidden = false; };
+      katrad.append(plus);
+    }
+
     const ul = document.createElement('ul');
     ul.append(...rader.map(p => {
       const li = document.createElement('li');
       const namn = document.createElement('span');
       const datum = document.createElement('small');
-      const antal = document.createElement('strong');
       namn.textContent = p.namn;
       datum.textContent = p.ändrad ? `Ändrad ${p.ändrad}` : '';
       namn.append(datum);
-      antal.textContent = `${p.antal} st`;
-      li.append(namn, antal);
-      li.onclick = () => { $('sök').blur(); valdId = p.id; uppdatera(); };
+      li.append(namn);
+      if (redLäge) {
+        const minus = document.createElement('button');
+        minus.className = 'mini röd';
+        minus.textContent = '−';
+        minus.setAttribute('aria-label', `Ta bort ${p.namn}`);
+        minus.onclick = e => {
+          e.stopPropagation();
+          if (!confirm(`Ta bort ${p.namn}?`)) return;
+          produkter = produkter.filter(x => x.id !== p.id);
+          if (valdId === p.id) valdId = null;
+          spara();
+          uppdatera();
+        };
+        li.append(minus);
+      } else {
+        const antal = document.createElement('strong');
+        antal.textContent = `${p.antal} st`;
+        li.append(antal);
+        li.onclick = () => { $('sök').blur(); valdId = p.id; uppdatera(); };
+      }
       return li;
     }));
-    return [rubrik, ul];
-  }));
-  if (!Object.keys(grupper).length) $('lista').textContent = 'Inga träffar';
+    return [katrad, ul];
+  });
+}
+
+function uppdatera() {
+  spara();
+  const ord = $('sök').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const valda = produkter.filter(p => {
+    const kat = p.kat || 'Övrigt';
+    const text = `${visningsnamn(kat)} ${kat} ${p.rubrik} ${p.namn}`.toLowerCase();
+    return ord.every(o => text.includes(o));
+  });
+
+  // Startsidan, med sökningen
+  const grupper = {};
+  for (const p of valda) (grupper[p.kat || 'Övrigt'] ||= []).push(p);
+  $('lista').replaceChildren(...byggGrupper());
+
+  // Redigeringssidan, utan sökning
+  const sparatLäge = redLäge;
+  redLäge = true;
+  const sparatSök = $('sök').value;
+  $('sök').value = '';
+  $('redLista').replaceChildren(...byggGrupper());
+  redLäge = sparatLäge;
+  $('sök').value = sparatSök;
+
+  $('start').hidden = redLäge;
+  $('redLäge').hidden = !redLäge;
+  $('öppnaNy').hidden = redLäge;
 
   const p = vald();
   $('panel').hidden = !p;
-  document.body.style.overflow = p || !$('redigera').hidden ? 'hidden' : '';
+  document.body.style.overflow = p ? 'hidden' : '';
   if (p) {
     $('vald').textContent = radText(p);
     $('siffra').textContent = p.antal;
@@ -251,44 +294,6 @@ function sättAntal(n) {
   uppdatera();
 }
 
-// Redigera produkter: välj kategori, lägg till eller ta bort
-function öppnaRedigera() {
-  $('redVal').replaceChildren(...allaKategorier().map(k => new Option(visningsnamn(k), k)));
-  $('nyProdukt').value = '';
-  visaRedLista();
-  $('redigera').hidden = false;
-}
-
-function visaRedLista() {
-  const kat = $('redVal').value;
-  const rader = produkter.filter(p => (p.kat || 'Övrigt') === kat);
-  if (!rader.length) {
-    const tom = document.createElement('h3');
-    tom.textContent = 'Inga produkter i kategorin';
-    $('redLista').replaceChildren(tom);
-    return;
-  }
-  $('redLista').replaceChildren(...rader.map(p => {
-    const div = document.createElement('div');
-    div.className = 'varaRad';
-    const namn = document.createElement('span');
-    namn.textContent = p.namn;
-    const taBort = document.createElement('button');
-    taBort.textContent = '✕';
-    taBort.setAttribute('aria-label', `Ta bort ${p.namn}`);
-    taBort.onclick = () => {
-      if (!confirm(`Ta bort ${p.namn}?`)) return;
-      produkter = produkter.filter(x => x.id !== p.id);
-      if (valdId === p.id) valdId = null;
-      spara();
-      visaRedLista();
-      uppdatera();
-    };
-    div.append(namn, taBort);
-    return div;
-  }));
-}
-
 // Stänger rutan och skrollar till kategorin du redigerade
 function stängOchSkrolla() {
   const p = vald();
@@ -297,7 +302,7 @@ function stängOchSkrolla() {
   uppdatera();
   if (!p) return;
   const kat = visningsnamn(p.kat || 'Övrigt');
-  const rubrik = [...document.querySelectorAll('h2')].find(h => h.textContent === kat);
+  const rubrik = [...document.querySelectorAll('#lista h2')].find(h => h.textContent === kat);
   if (!rubrik) return;
   const li = [...rubrik.nextElementSibling.children].find(r =>
     r.firstChild.firstChild.textContent === p.namn);
@@ -312,9 +317,8 @@ $('menyKnapp').onclick = () => { $('meny').hidden = false; };
 $('stängMeny').onclick = () => { $('meny').hidden = true; };
 $('meny').onclick = e => { if (!e.target.closest('#utdrag')) $('meny').hidden = true; };
 
-$('öppnaRed').onclick = () => { $('meny').hidden = true; öppnaRedigera(); };
-$('redVal').onchange = visaRedLista;
-$('redKlar').onclick = () => { $('redigera').hidden = true; uppdatera(); };
+$('redKnapp').onclick = () => { redLäge = true; $('meny').hidden = true; uppdatera(); window.scrollTo(0, 0); };
+$('klarRed').onclick = () => { redLäge = false; uppdatera(); };
 
 $('öppnaNy').onclick = () => { fyllKategorier(); $('namn').value = ''; $('ny').hidden = false; };
 $('avbryt').onclick = () => { $('ny').hidden = true; };
@@ -348,19 +352,6 @@ $('antal').onclick = () => {
   const n = Number(svar);
   if (svar?.trim() && Number.isInteger(n) && n >= 0) sättAntal(n);
 };
-
-$('läggTill').onclick = () => {
-  const namn = $('nyProdukt').value.trim();
-  if (!namn) return;
-  produkter.push({ id: Date.now(), kat: $('redVal').value, rubrik: '', namn, antal: 0,
-                   ändrad: idag() });
-  $('nyProdukt').value = '';
-  spara();
-  visaRedLista();
-  uppdatera();
-};
-
-$('nyProdukt').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('läggTill').click(); } };
 
 $('export').onclick = async () => {
   const fil = new File([JSON.stringify(produkter, null, 2)], 'inventering.json',
